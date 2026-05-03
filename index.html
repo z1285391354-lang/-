@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>一键P图</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    padding: 20px;
+    color: #fff;
+  }
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    background: rgba(255,255,255,0.1);
+    backdrop-filter: blur(10px);
+    border-radius: 16px;
+    padding: 30px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+  }
+  h1 { text-align: center; margin-bottom: 20px; font-size: 28px; }
+  .subtitle { text-align: center; opacity: 0.85; margin-bottom: 25px; font-size: 14px; }
+  .upload-area {
+    border: 2px dashed rgba(255,255,255,0.5);
+    border-radius: 12px;
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-bottom: 20px;
+  }
+  .upload-area:hover { background: rgba(255,255,255,0.1); border-color: #fff; }
+  .upload-area input { display: none; }
+  .upload-area p { font-size: 16px; }
+  .canvas-wrap {
+    background: rgba(0,0,0,0.2);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+    margin-bottom: 20px;
+    min-height: 300px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas { max-width: 100%; max-height: 500px; border-radius: 8px; }
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .filter-btn {
+    background: rgba(255,255,255,0.2);
+    border: none;
+    color: #fff;
+    padding: 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+  }
+  .filter-btn:hover { background: rgba(255,255,255,0.35); transform: translateY(-2px); }
+  .filter-btn.active { background: #fff; color: #764ba2; font-weight: bold; }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .control label { display: block; font-size: 13px; margin-bottom: 6px; }
+  .control input[type="range"] { width: 100%; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .btn {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 500;
+    transition: all 0.2s;
+  }
+  .btn-primary { background: #fff; color: #764ba2; }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+  .btn-ghost { background: rgba(255,255,255,0.2); color: #fff; }
+  .btn-ghost:hover { background: rgba(255,255,255,0.35); }
+  .placeholder { opacity: 0.6; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎨 一键P图</h1>
+  <p class="subtitle">上传照片,选择滤镜,一键搞定</p>
+
+  <label class="upload-area" id="uploadArea">
+    <input type="file" id="fileInput" accept="image/*">
+    <p>📷 点击或拖拽图片到此处上传</p>
+  </label>
+
+  <div class="canvas-wrap">
+    <canvas id="canvas"></canvas>
+    <p class="placeholder" id="placeholder">还没有图片,先上传一张吧</p>
+  </div>
+
+  <div class="filters" id="filters">
+    <button class="filter-btn active" data-filter="none">原图</button>
+    <button class="filter-btn" data-filter="vivid">鲜艳</button>
+    <button class="filter-btn" data-filter="vintage">复古</button>
+    <button class="filter-btn" data-filter="bw">黑白</button>
+    <button class="filter-btn" data-filter="warm">暖色</button>
+    <button class="filter-btn" data-filter="cool">冷色</button>
+    <button class="filter-btn" data-filter="sharp">锐化</button>
+    <button class="filter-btn" data-filter="dreamy">梦幻</button>
+    <button class="filter-btn" data-filter="hdr">HDR</button>
+  </div>
+
+  <div class="controls">
+    <div class="control">
+      <label>亮度 <span id="brightnessVal">100</span>%</label>
+      <input type="range" id="brightness" min="0" max="200" value="100">
+    </div>
+    <div class="control">
+      <label>对比度 <span id="contrastVal">100</span>%</label>
+      <input type="range" id="contrast" min="0" max="200" value="100">
+    </div>
+    <div class="control">
+      <label>饱和度 <span id="saturateVal">100</span>%</label>
+      <input type="range" id="saturate" min="0" max="200" value="100">
+    </div>
+    <div class="control">
+      <label>模糊 <span id="blurVal">0</span>px</label>
+      <input type="range" id="blur" min="0" max="20" value="0">
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-ghost" id="resetBtn">重置</button>
+    <button class="btn btn-primary" id="downloadBtn">💾 下载图片</button>
+  </div>
+</div>
+
+<script>
+const fileInput = document.getElementById('fileInput');
+const uploadArea = document.getElementById('uploadArea');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const placeholder = document.getElementById('placeholder');
+const filters = document.getElementById('filters');
+const brightness = document.getElementById('brightness');
+const contrast = document.getElementById('contrast');
+const saturate = document.getElementById('saturate');
+const blur = document.getElementById('blur');
+
+let img = null;
+let currentFilter = 'none';
+
+const filterMap = {
+  none:    '',
+  vivid:   'saturate(160%) contrast(110%)',
+  vintage: 'sepia(60%) contrast(90%) brightness(95%)',
+  bw:      'grayscale(100%) contrast(110%)',
+  warm:    'sepia(30%) saturate(140%) hue-rotate(-10deg)',
+  cool:    'saturate(120%) hue-rotate(180deg) brightness(105%)',
+  sharp:   'contrast(140%) saturate(120%)',
+  dreamy:  'blur(1px) brightness(110%) saturate(130%)',
+  hdr:     'contrast(130%) saturate(150%) brightness(105%)'
+};
+
+function applyFilters() {
+  if (!img) return;
+  const f = [
+    filterMap[currentFilter] || '',
+    `brightness(${brightness.value}%)`,
+    `contrast(${contrast.value}%)`,
+    `saturate(${saturate.value}%)`,
+    `blur(${blur.value}px)`
+  ].filter(Boolean).join(' ');
+  ctx.filter = f;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+}
+
+function loadImage(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    img = new Image();
+    img.onload = () => {
+      const max = 1200;
+      let w = img.width, h = img.height;
+      if (w > max || h > max) {
+        const ratio = Math.min(max / w, max / h);
+        w = w * ratio;
+        h = h * ratio;
+      }
+      canvas.width = w;
+      canvas.height = h;
+      placeholder.style.display = 'none';
+      canvas.style.display = 'block';
+      applyFilters();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+fileInput.addEventListener('change', (e) => {
+  if (e.target.files[0]) loadImage(e.target.files[0]);
+});
+
+['dragover', 'dragenter'].forEach(ev =>
+  uploadArea.addEventListener(ev, (e) => { e.preventDefault(); uploadArea.style.background = 'rgba(255,255,255,0.15)'; })
+);
+['dragleave', 'drop'].forEach(ev =>
+  uploadArea.addEventListener(ev, (e) => { e.preventDefault(); uploadArea.style.background = ''; })
+);
+uploadArea.addEventListener('drop', (e) => {
+  if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+});
+
+filters.addEventListener('click', (e) => {
+  if (!e.target.classList.contains('filter-btn')) return;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  e.target.classList.add('active');
+  currentFilter = e.target.dataset.filter;
+  applyFilters();
+});
+
+[brightness, contrast, saturate, blur].forEach(input => {
+  input.addEventListener('input', () => {
+    document.getElementById(input.id + 'Val').textContent = input.value;
+    applyFilters();
+  });
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  brightness.value = 100; contrast.value = 100; saturate.value = 100; blur.value = 0;
+  document.getElementById('brightnessVal').textContent = 100;
+  document.getElementById('contrastVal').textContent = 100;
+  document.getElementById('saturateVal').textContent = 100;
+  document.getElementById('blurVal').textContent = 0;
+  currentFilter = 'none';
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('[data-filter="none"]').classList.add('active');
+  applyFilters();
+});
+
+document.getElementById('downloadBtn').addEventListener('click', () => {
+  if (!img) { alert('请先上传图片'); return; }
+  const out = document.createElement('canvas');
+  out.width = canvas.width; out.height = canvas.height;
+  const octx = out.getContext('2d');
+  octx.filter = ctx.filter;
+  octx.drawImage(img, 0, 0, out.width, out.height);
+  const link = document.createElement('a');
+  link.download = 'edited-' + Date.now() + '.png';
+  link.href = out.toDataURL('image/png');
+  link.click();
+});
+
+canvas.style.display = 'none';
+</script>
+</body>
+</html>
